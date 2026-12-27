@@ -7,6 +7,7 @@ import config
 from llm import stream_chat
 from search import web_search
 from tables import read_tables, top_rows
+from timing import timed
 from web import download, html_to_text, select_relevant
 
 URL_PATTERN = re.compile(r"https?://[^\s\"'<>()\[\]]+")
@@ -69,23 +70,29 @@ def gather(history, message):
     if link:
         url = link.group().rstrip(".,?!")
         question = message.replace(link.group(), "")
-        html = download(url)
-        table = rank_table(html, question)
+        with timed("page download"):
+            html = download(url)
+        with timed("table check"):
+            table = rank_table(html, question)
         if table:
             return "", [url], table
         return select_relevant(html_to_text(html), question, config.MAX_PAGE_CHARS), [url], None
 
-    query = choose_query(history, message)
+    with timed("model writes search query"):
+        query = choose_query(history, message)
     if not query:
         return "", [], None
     print(f"(searching: {query})")
-    results = web_search(query)[:config.MAX_SEARCH_CHARS]
+    with timed("search"):
+        results = web_search(query)[:config.MAX_SEARCH_CHARS]
     text = "Search results:\n" + results
     sources = list(dict.fromkeys(u.rstrip(".,") for u in URL_PATTERN.findall(results)))[:3]
     if sources:
         try:
-            html = download(sources[0])
-            table = rank_table(html, message)
+            with timed("page download"):
+                html = download(sources[0])
+            with timed("table check"):
+                table = rank_table(html, message)
             if table:
                 return "", sources[:1], table
             room = config.MAX_PAGE_CHARS - config.MAX_SEARCH_CHARS
@@ -114,10 +121,17 @@ def respond(history, message):
                 {"role": "user", "content": content}]
     print("Assistant: ", end="", flush=True)
     answer = ""
+    asked = time.perf_counter()
+    first_word = None  # when the first text arrived
     for piece in stream_chat(messages):
+        if piece and first_word is None:
+            first_word = time.perf_counter()
         print(piece, end="", flush=True)
         answer += piece
     print()
+    if first_word is not None:
+        print(f"  [time] wait for first word: {first_word - asked:.1f}s")
+        print(f"  [time] writing the answer: {time.perf_counter() - first_word:.1f}s")
     for url in sources:
         print(f"  source: {url}")
     return answer
