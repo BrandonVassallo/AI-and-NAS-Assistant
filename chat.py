@@ -136,7 +136,7 @@ def gather(history, message, deep):
             text, table = gather_one(links[0], question)
             return text, links, table
         with timed("page downloads"):
-            pages = research.read_pages(links, len(links))
+            pages = research.read_pages(links, len(links), min_chars=1)
         if not pages:
             raise RuntimeError("None of the links could be read.")
         text = research.combine(pages, question, config.RESEARCH_PAGE_CHARS)
@@ -152,6 +152,8 @@ def gather(history, message, deep):
         results = web_search(query, count=count)
     # search.py puts each result's address on its own line
     found = list(dict.fromkeys(re.findall(r"(?m)^https?://\S+$", results)))
+    # Drop video sites and PDFs before spending time on downloads
+    found = [url for url in found if research.is_usable(url)]
     summaries = "Search results:\n" + results[:config.MAX_SEARCH_CHARS]
 
     if deep:

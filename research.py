@@ -1,6 +1,7 @@
 """Decide how deep to go, and read several web pages at once."""
 import re
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
 
 import config
 from web import download, html_to_text, select_relevant
@@ -11,6 +12,29 @@ DEEP_PATTERN = re.compile(r"\b(research\w*|compar\w+|essays?|reports?)\b", re.I)
 LONG_PATTERN = re.compile(r"\b(essays?|reports?)\b", re.I)
 # A requested length, such as "800 word" or "1,000-word"
 WORDS_PATTERN = re.compile(r"\b(\d{1,2},\d{3}|\d{3,4})[\s-]*words?\b", re.I)
+
+# Sites that are mostly video or social posts, with little readable text
+SKIP_SITES = ("youtube.com", "youtu.be", "tiktok.com", "instagram.com",
+              "facebook.com", "x.com", "twitter.com", "pinterest.com")
+# A search result with less text than this is not worth a source slot
+MIN_PAGE_CHARS = 1500
+
+
+def is_usable(url):
+    """Check a search result before spending time downloading it.
+
+    Args:
+        url: Address of the result.
+
+    Returns:
+        False for video and social sites and for PDF files.
+    """
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    # Match the site itself and its subdomains, such as m.youtube.com
+    if any(host == site or host.endswith("." + site) for site in SKIP_SITES):
+        return False
+    return not parts.path.lower().endswith(".pdf")
 
 
 def plan(message):
@@ -40,28 +64,38 @@ def plan(message):
     return False, config.MAX_ANSWER_TOKENS, None
 
 
-def _read_page(url):
+def _read_page(url, min_chars):
     """Download one page as text.
 
     Args:
         url: Address of the page.
+        min_chars: Shorter pages are skipped.
 
     Returns:
         The page text, or an empty string if it could not be read.
     """
     try:
-        return html_to_text(download(url))
+        text = html_to_text(download(url))
     except Exception as error:  # one bad page must not stop the others
         print(f"  (skipped {url}: {error})")
         return ""
+    # Some PDF addresses do not end in .pdf, and would read as gibberish
+    if text.startswith("%PDF"):
+        print(f"  (skipped {url}: PDF files are not supported yet)")
+        return ""
+    if len(text) < min_chars:
+        print(f"  (skipped {url}: too little text)")
+        return ""
+    return text
 
 
-def read_pages(urls, limit):
+def read_pages(urls, limit, min_chars=MIN_PAGE_CHARS):
     """Download pages in parallel and keep the first readable ones.
 
     Args:
         urls: Addresses in order of preference.
         limit: The most pages to keep.
+        min_chars: Shorter pages are skipped. Use 1 to keep any text.
 
     Returns:
         A list of (url, text) pairs, in the same order as urls.
@@ -73,7 +107,7 @@ def read_pages(urls, limit):
         while start < len(urls) and len(pages) < limit:
             batch = urls[start:start + limit - len(pages)]
             start += len(batch)
-            for url, text in zip(batch, pool.map(_read_page, batch)):
+            for url, text in zip(batch, pool.map(_read_page, batch, [min_chars] * len(batch))):
                 if text:
                     pages.append((url, text))
     return pages
