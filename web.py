@@ -4,6 +4,7 @@ import urllib.request
 from html.parser import HTMLParser
 
 from browser import render
+from style import debug
 from tables import read_tables
 
 SKIP_TAGS = {"script", "style", "nav", "header", "footer", "aside", "noscript", "svg"}
@@ -63,11 +64,11 @@ def download(url):
         charset = response.headers.get_content_charset() or "utf-8"
         html = response.read(5_000_000).decode(charset, errors="replace")
     if needs_browser(html):
-        print("(loading the page in a browser)")
+        debug("(loading the page in a browser)")
         try:
             return render(url)
         except RuntimeError as error:
-            print(f"({error})")
+            debug(f"({error})")
     return html
 
 

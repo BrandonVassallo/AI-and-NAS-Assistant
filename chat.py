@@ -7,6 +7,7 @@ import config
 import research
 from llm import stream_chat
 from search import web_search
+from style import CYAN, GREEN, debug, error as show_error, paint
 from tables import read_tables, top_rows
 from timing import timed
 from web import download, html_to_text, select_relevant
@@ -146,7 +147,7 @@ def gather(history, message, deep):
         query = choose_query(history, message, deep)
     if not query:
         return "", [], None
-    print(f"(searching: {query})")
+    debug(f"(searching: {query})")
     with timed("search"):
         count = config.RESEARCH_CANDIDATES if deep else 5
         results = web_search(query, count=count)
@@ -160,7 +161,7 @@ def gather(history, message, deep):
         room = config.RESEARCH_PAGE_CHARS - len(summaries)
         with timed("page downloads"):
             pages = research.read_pages(found, config.RESEARCH_PAGES)
-        print(f"(read {len(pages)} page(s))")
+        debug(f"(read {len(pages)} page(s))")
         text = research.combine(pages, f"{query} {message}", room)
         sources = [url for url, _ in pages] or found[:3]
         return f"{summaries}\n\n{text}", sources, None
@@ -193,12 +194,12 @@ def respond(history, message):
     try:
         web_text, sources, table = gather(history, message, deep)
     except (OSError, ValueError, RuntimeError) as error:
-        print(f"(could not get web information: {error})")
+        show_error(f"(could not get web information: {error})")
         return None
     if table:
-        print(f"Assistant: {table}")
+        print(f"{paint('Assistant:', CYAN)} {table}")
         for url in sources:
-            print(f"  source: {url}")
+            debug(f"  source: {url}")
         return table
     content = message
     if web_text:
@@ -209,7 +210,7 @@ def respond(history, message):
     system = f"{prompt} Today is {datetime.date.today():%B %d, %Y}."
     messages = [{"role": "system", "content": system}, *history,
                 {"role": "user", "content": content}]
-    print("Assistant: ", end="", flush=True)
+    print(paint("Assistant:", CYAN), end=" ", flush=True)
     answer = ""
     asked = time.perf_counter()
     first_word = None  # when the first text arrived
@@ -220,10 +221,10 @@ def respond(history, message):
         answer += piece
     print()
     if first_word is not None:
-        print(f"  [time] wait for first word: {first_word - asked:.1f}s")
-        print(f"  [time] writing the answer: {time.perf_counter() - first_word:.1f}s")
+        debug(f"  [time] wait for first word: {first_word - asked:.1f}s")
+        debug(f"  [time] writing the answer: {time.perf_counter() - first_word:.1f}s")
     for url in sources:
-        print(f"  source: {url}")
+        debug(f"  source: {url}")
     return answer
 
 
@@ -233,7 +234,7 @@ def main():
     print("Type 'quit' to exit. Ctrl+C cancels a reply.")
     while True:
         try:
-            message = input("\nYou: ").strip()
+            message = input(f"\n{paint('You:', GREEN)} ").strip()
         except (EOFError, KeyboardInterrupt):
             break
         if message.lower() in {"quit", "exit"}:
@@ -244,16 +245,16 @@ def main():
         try:
             answer = respond(history, message)
         except KeyboardInterrupt:
-            print("\n(cancelled)")
+            debug("\n(cancelled)")
             continue
         except (OSError, RuntimeError) as error:
-            print(f"\nError talking to the model: {error}")
+            show_error(f"\nError talking to the model: {error}")
             continue
         if answer is not None:
             history += [{"role": "user", "content": message},
                         {"role": "assistant", "content": answer[:1000]}]
             history = history[-2 * config.HISTORY_TURNS:]
-        print(f"  ({time.time() - start:.0f} seconds)")
+        debug(f"  ({time.time() - start:.0f} seconds)")
 
 
 if __name__ == "__main__":

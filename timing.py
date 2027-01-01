@@ -2,6 +2,8 @@
 import time
 from contextlib import contextmanager
 
+from style import debug
+
 
 @contextmanager
 def timed(label):
@@ -16,4 +18,4 @@ def timed(label):
     try:
         yield
     finally:
-        print(f"  [time] {label}: {time.perf_counter() - start:.1f}s")
+        debug(f"  [time] {label}: {time.perf_counter() - start:.1f}s")

@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 import config
+from style import debug
 from web import download, html_to_text, select_relevant
 
 # Words that ask for several sources
@@ -77,14 +78,14 @@ def _read_page(url, min_chars):
     try:
         text = html_to_text(download(url))
     except Exception as error:  # one bad page must not stop the others
-        print(f"  (skipped {url}: {error})")
+        debug(f"  (skipped {url}: {error})")
         return ""
     # Some PDF addresses do not end in .pdf, and would read as gibberish
     if text.startswith("%PDF"):
-        print(f"  (skipped {url}: PDF files are not supported yet)")
+        debug(f"  (skipped {url}: PDF files are not supported yet)")
         return ""
     if len(text) < min_chars:
-        print(f"  (skipped {url}: too little text)")
+        debug(f"  (skipped {url}: too little text)")
         return ""
     return text
 

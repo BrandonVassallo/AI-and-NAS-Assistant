@@ -3,8 +3,8 @@ MODEL = "gemma4:12b"
 OLLAMA_URL = "http://localhost:11434/api/chat"
 CONTEXT_LENGTH = 8192      # tokens the model can hold
 MAX_PAGE_CHARS = 8000      # roughly 2,000 tokens of page text
-MAX_ANSWER_TOKENS = 250
-TIMEOUT_SECONDS = 600
+MAX_ANSWER_TOKENS = 350
+TIMEOUT_SECONDS = 800
 
 SEARCH_URL = "http://localhost:8080/search"
 MAX_SEARCH_CHARS = 3000    # search result text given to the model
